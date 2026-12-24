@@ -1,0 +1,1334 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Spacewar! | The TommyMac Edition</title>
+    <meta name="author" content="Thomas MacMullen">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700;900&family=Share+Tech+Mono&display=swap" rel="stylesheet">
+    <style>
+
+        :root {
+            --p1-color: #00f3ff;
+            --p1-glow: rgba(0, 243, 255, 0.75);
+            --p2-color: #ff9d00;
+            --p2-glow: rgba(255, 157, 0, 0.75);
+            --sun-color: #ffffff;
+            --bg-space: #03060c;
+        }
+
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+
+        body {
+            margin: 0;
+            padding: 0;
+            background-color: #010306;
+            color: #e0f2fe;
+            font-family: 'Share Tech Mono', monospace;
+            overflow: hidden;
+            height: 100vh;
+            width: 100vw;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .font-orbitron {
+            font-family: 'Orbitron', sans-serif;
+        }
+
+        #game-shell {
+            position: relative;
+            width: 100vw;
+            height: 100vh;
+            background: radial-gradient(circle at center, #081224 0%, #02040a 75%, #000000 100%);
+            overflow: hidden;
+        }
+
+        #crt-overlay {
+            position: absolute;
+            inset: 0;
+            pointer-events: none;
+            z-index: 20;
+            background: 
+                linear-gradient(rgba(18, 16, 16, 0) 50%, rgba(0, 0, 0, 0.22) 50%),
+                linear-gradient(90deg, rgba(255, 0, 0, 0.02), rgba(0, 255, 0, 0.01), rgba(0, 0, 255, 0.02));
+            background-size: 100% 3px, 4px 100%;
+            box-shadow: inset 0 0 90px rgba(0, 0, 0, 0.85);
+        }
+
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+            touch-action: none;
+        }
+
+        .glow-cyan {
+            color: var(--p1-color);
+            text-shadow: 0 0 8px var(--p1-glow), 0 0 18px rgba(0, 243, 255, 0.4);
+        }
+        .glow-amber {
+            color: var(--p2-color);
+            text-shadow: 0 0 8px var(--p2-glow), 0 0 18px rgba(255, 157, 0, 0.4);
+        }
+        .glow-white {
+            color: #fff;
+            text-shadow: 0 0 10px rgba(255, 255, 255, 0.8), 0 0 24px rgba(0, 243, 255, 0.4);
+        }
+
+        .vector-btn {
+            background: rgba(5, 15, 30, 0.78);
+            border: 1.5px solid rgba(0, 243, 255, 0.6);
+            color: #e0f7fa;
+            text-transform: uppercase;
+            letter-spacing: 0.12em;
+            transition: all 0.15s ease;
+            box-shadow: 0 0 12px rgba(0, 243, 255, 0.18), inset 0 0 10px rgba(0, 243, 255, 0.08);
+            backdrop-filter: blur(4px);
+            cursor: pointer;
+        }
+        .vector-btn:hover {
+            background: rgba(0, 243, 255, 0.18);
+            border-color: #00f3ff;
+            box-shadow: 0 0 20px rgba(0, 243, 255, 0.55), inset 0 0 14px rgba(0, 243, 255, 0.2);
+            transform: translateY(-1px);
+        }
+        .vector-btn:active {
+            transform: translateY(1px) scale(0.98);
+        }
+
+        .vector-btn.active-mode {
+            background: rgba(0, 243, 255, 0.24);
+            border-color: #00f3ff;
+            color: #ffffff;
+            box-shadow: 0 0 18px rgba(0, 243, 255, 0.65);
+        }
+
+        .vector-btn-amber {
+            border-color: rgba(255, 157, 0, 0.65);
+            box-shadow: 0 0 12px rgba(255, 157, 0, 0.18), inset 0 0 10px rgba(255, 157, 0, 0.08);
+        }
+        .vector-btn-amber:hover {
+            background: rgba(255, 157, 0, 0.18);
+            border-color: #ff9d00;
+            box-shadow: 0 0 20px rgba(255, 157, 0, 0.55);
+        }
+
+        .hud-panel {
+            background: rgba(3, 8, 18, 0.58);
+            border: 1px solid rgba(255, 255, 255, 0.14);
+            backdrop-filter: blur(3px);
+        }
+
+        @keyframes crtPulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.92; }
+            52% { opacity: 0.85; }
+            54% { opacity: 1; }
+        }
+        .crt-flicker {
+            animation: crtPulse 4.5s infinite;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="game-shell">
+
+        <canvas id="spacewar-canvas"></canvas>
+
+        <div id="crt-overlay"></div>
+
+        <div id="hud" class="absolute top-0 left-0 right-0 z-10 p-2 sm:p-4 flex items-start justify-between pointer-events-none gap-2">
+
+            <div class="hud-panel rounded-lg p-2 sm:p-3 w-[38%] max-w-[260px] border-cyan-400/40">
+                <div class="flex items-center justify-between mb-1">
+                    <span class="font-orbitron font-bold text-xs sm:text-sm glow-cyan tracking-wider">P1 // NEEDLE</span>
+                    <span id="p1-score" class="font-orbitron font-black text-base sm:text-xl glow-cyan">0</span>
+                </div>
+
+                <div class="flex items-center gap-2 text-[10px] sm:text-xs text-cyan-200/80 mb-1">
+                    <span class="w-8">FUEL</span>
+                    <div class="flex-1 h-1.5 sm:h-2 bg-cyan-950/80 rounded-full overflow-hidden border border-cyan-500/30">
+                        <div id="p1-fuel-bar" class="h-full bg-cyan-400 transition-all duration-75" style="width: 100%; box-shadow: 0 0 8px #00f3ff;"></div>
+                    </div>
+                </div>
+
+                <div class="flex items-center gap-2 text-[10px] sm:text-xs text-cyan-200/80">
+                    <span class="w-8">TORP</span>
+                    <div id="p1-ammo" class="flex gap-1 flex-wrap"></div>
+                </div>
+            </div>
+
+            <div class="flex flex-col items-center gap-1.5 pointer-events-auto">
+                <div class="flex items-center gap-1.5 sm:gap-2">
+                    <button id="btn-pause" class="vector-btn rounded-md px-2.5 py-1.5 text-[10px] sm:text-xs font-orbitron" title="Pause (P)">PAUSE</button>
+                    <button id="btn-mute" class="vector-btn rounded-md px-2.5 py-1.5 text-[10px] sm:text-xs font-orbitron" title="Mute Audio (M)">SFX: ON</button>
+                    <button id="btn-menu" class="vector-btn rounded-md px-2.5 py-1.5 text-[10px] sm:text-xs font-orbitron" title="Main Menu">MENU</button>
+                </div>
+                <div id="mode-badge" class="text-[10px] sm:text-xs tracking-widest text-slate-400 uppercase font-orbitron">2P LOCAL</div>
+            </div>
+
+            <div class="hud-panel rounded-lg p-2 sm:p-3 w-[38%] max-w-[260px] border-amber-400/40">
+                <div class="flex items-center justify-between mb-1">
+                    <span id="p2-score" class="font-orbitron font-black text-base sm:text-xl glow-amber">0</span>
+                    <span id="p2-label" class="font-orbitron font-bold text-xs sm:text-sm glow-amber tracking-wider">P2 // WEDGE</span>
+                </div>
+
+                <div class="flex items-center gap-2 text-[10px] sm:text-xs text-amber-200/80 mb-1">
+                    <div class="flex-1 h-1.5 sm:h-2 bg-amber-950/80 rounded-full overflow-hidden border border-amber-500/30 flex justify-end">
+                        <div id="p2-fuel-bar" class="h-full bg-amber-400 transition-all duration-75" style="width: 100%; box-shadow: 0 0 8px #ff9d00;"></div>
+                    </div>
+                    <span class="w-8 text-right">FUEL</span>
+                </div>
+
+                <div class="flex items-center justify-end gap-2 text-[10px] sm:text-xs text-amber-200/80">
+                    <div id="p2-ammo" class="flex gap-1 flex-wrap justify-end"></div>
+                    <span class="w-8 text-right">TORP</span>
+                </div>
+            </div>
+        </div>
+
+        <div id="bottom-hints" class="hidden md:flex absolute bottom-3 left-0 right-0 z-10 justify-between px-5 pointer-events-none text-[11px] text-slate-400/80 tracking-wider">
+            <div><span class="text-cyan-400 font-bold">P1:</span> [A/D] Rotate &bull; [W] Thrust &bull; [Space/F] Fire &bull; [Shift/S] Hyperspace</div>
+            <div id="p2-hint"><span class="text-amber-400 font-bold">P2:</span> [←/→] Rotate &bull; [↑] Thrust &bull; [Enter /] Fire &bull; [↓] Hyper</div>
+        </div>
+
+        <div id="touch-controls" class="hidden md:hidden absolute bottom-3 left-0 right-0 z-10 px-3 flex justify-between items-end pointer-events-none">
+
+            <div class="flex gap-2 pointer-events-auto">
+                <button data-touch="left" class="vector-btn w-14 h-14 rounded-full flex items-center justify-center text-xl font-bold opacity-80 active:opacity-100">◀</button>
+                <button data-touch="right" class="vector-btn w-14 h-14 rounded-full flex items-center justify-center text-xl font-bold opacity-80 active:opacity-100">▶</button>
+            </div>
+
+            <div class="flex gap-2 items-end pointer-events-auto">
+                <button data-touch="hyper" class="vector-btn vector-btn-amber px-3 h-11 rounded-full text-[10px] font-orbitron opacity-80 active:opacity-100">HYP</button>
+                <button data-touch="thrust" class="vector-btn w-14 h-14 rounded-full flex items-center justify-center text-xs font-orbitron opacity-80 active:opacity-100">THR</button>
+                <button data-touch="fire" class="vector-btn w-16 h-16 rounded-full flex items-center justify-center text-xs font-orbitron border-cyan-300 opacity-85 active:opacity-100">FIRE</button>
+            </div>
+        </div>
+
+        <div id="title-overlay" class="absolute inset-0 z-30 flex items-center justify-center p-4 bg-black/55 backdrop-blur-[2px]">
+            <div class="hud-panel rounded-2xl p-6 sm:p-8 max-w-xl w-full max-h-full overflow-y-auto border border-cyan-400/40 shadow-[0_0_50px_rgba(0,243,255,0.18)] text-center">
+                <div class="text-[11px] sm:text-xs tracking-[0.35em] text-cyan-300/80 uppercase mb-1 font-orbitron">TommyMac Software Presents</div>
+                <h1 class="font-orbitron font-black text-4xl sm:text-6xl tracking-widest glow-white crt-flicker mb-2">SPACEWAR!</h1>
+                <div class="font-orbitron text-amber-300 text-xs tracking-widest mb-2">THE TOMMYMAC EDITION</div>
+                <p class="text-xs sm:text-sm text-slate-300/90 mb-4 tracking-wide">
+                    Two ships. One star. Questionable decisions.
+                </p>
+
+                <div class="flex justify-center gap-3 mb-6">
+                    <button id="mode-1p" class="vector-btn rounded-lg px-4 py-2.5 text-xs sm:text-sm font-orbitron">1P vs AI</button>
+                    <button id="mode-2p" class="vector-btn vector-btn-amber active-mode rounded-lg px-4 py-2.5 text-xs sm:text-sm font-orbitron">2P Local</button>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-left text-[11px] sm:text-xs mb-7">
+                    <div class="bg-cyan-950/25 border border-cyan-500/30 rounded-lg p-3">
+                        <div class="font-orbitron font-bold glow-cyan mb-1.5">P1: NEEDLE (CYAN)</div>
+                        <div class="space-y-0.5 text-slate-300">
+                            <div>Rotate: <span class="text-white">A / D</span> (or ←/→ in 1P)</div>
+                            <div>Thrust: <span class="text-white">W</span> (or ↑ in 1P)</div>
+                            <div>Torpedo: <span class="text-white">Space</span> or <span class="text-white">F</span></div>
+                            <div>Hyperspace: <span class="text-white">Shift</span> or <span class="text-white">S</span></div>
+                        </div>
+                    </div>
+                    <div class="bg-amber-950/25 border border-amber-500/30 rounded-lg p-3">
+                        <div class="font-orbitron font-bold glow-amber mb-1.5">P2: WEDGE (AMBER)</div>
+                        <div class="space-y-0.5 text-slate-300">
+                            <div>Rotate: <span class="text-white">← / →</span> Arrows</div>
+                            <div>Thrust: <span class="text-white">↑</span> Arrow</div>
+                            <div>Torpedo: <span class="text-white">Enter</span> or <span class="text-white">/</span></div>
+                            <div>Hyperspace: <span class="text-white">↓</span> Arrow</div>
+                        </div>
+                    </div>
+                </div>
+
+                <button id="btn-start" class="vector-btn w-full sm:w-auto px-10 py-3.5 rounded-xl font-orbitron font-bold text-sm sm:text-base tracking-[0.2em] border-2">
+                    LAUNCH GAME
+                </button>
+                <footer class="mt-4 text-[11px] text-slate-400 leading-relaxed">
+                    <div>Developed by Thomas MacMullen | A TommyMac Software Project</div>
+                    <details class="mt-3 text-left" open>
+                        <summary class="cursor-pointer text-cyan-300 font-bold">A Note from TommyMac</summary>
+                        <p class="mt-2">Spacewar! was one of my favorite arcade games as a kid. I used to play it with my brothers. Just two ships, gravity, and bragging rights.</p>
+                        <p class="mt-2">Many years later, I decided to recreate a little piece of my childhood using the same web technologies I now teach as a computer science professor.</p>
+                        <p class="mt-2 text-amber-200">This game is dedicated to my brothers and the memories we made playing arcade games together.</p>
+                        <p class="mt-2">I hope you have as much fun playing it as we did.</p>
+                        <p class="mt-2">Thomas &quot;TommyMac&quot; MacMullen<br>December 2026</p>
+                    </details>
+                    <details class="mt-2">
+                        <summary class="cursor-pointer text-cyan-300">About Spacewar!</summary>
+                        <p class="mt-1">Inspired by Spacewar!, created in 1962 on the DEC PDP-1 at MIT. It helped demonstrate the possibilities of interactive computing long before personal computers became commonplace.</p>
+                    </details>
+                </footer>
+            </div>
+        </div>
+
+        <div id="pause-overlay" class="hidden absolute inset-0 z-30 flex items-center justify-center p-4 bg-black/50 backdrop-blur-[2px]">
+            <div class="hud-panel rounded-2xl px-8 py-6 text-center border border-cyan-400/50">
+                <h2 class="font-orbitron font-black text-3xl glow-cyan mb-4 tracking-widest">PAUSED</h2>
+                <div class="flex gap-3 justify-center">
+                    <button id="btn-resume" class="vector-btn rounded-lg px-5 py-2.5 text-xs font-orbitron">RESUME (P)</button>
+                    <button id="btn-restart-pause" class="vector-btn vector-btn-amber rounded-lg px-5 py-2.5 text-xs font-orbitron">REMATCH</button>
+                </div>
+            </div>
+        </div>
+
+        <div id="round-overlay" class="hidden absolute inset-0 z-30 flex items-center justify-center p-4 bg-black/45 backdrop-blur-[2px]">
+            <div class="hud-panel rounded-2xl px-8 py-7 text-center border border-white/30 max-w-md w-full shadow-[0_0_40px_rgba(0,0,0,0.85)]">
+                <div class="text-xs tracking-[0.28em] text-slate-400 uppercase mb-1 font-orbitron">Round Complete</div>
+                <h2 id="round-winner-text" class="font-orbitron font-black text-2xl sm:text-4xl tracking-wider mb-2 glow-cyan">P1 WINS!</h2>
+                <p id="round-reason-text" class="text-xs sm:text-sm text-slate-300 mb-6">Enemy ship vaporized.</p>
+                <div class="flex gap-3 justify-center flex-wrap">
+                    <button id="btn-next-round" class="vector-btn rounded-lg px-6 py-2.5 text-xs sm:text-sm font-orbitron font-bold">NEXT ROUND (SPACE)</button>
+                    <button id="btn-reset-scores" class="vector-btn vector-btn-amber rounded-lg px-4 py-2.5 text-xs sm:text-sm font-orbitron">RESET SCORES</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Spacewar! - The TommyMac Edition
+        // Thomas MacMullen
+
+        // Audio
+        class RetroAudio {
+            constructor() {
+                this.ctx = null;
+                this.muted = false;
+                this.noiseBuffer = null;
+                this.thrustGain = null;
+                this.thrustSource = null;
+            }
+
+            init() {
+                if (this.ctx) {
+                    if (this.ctx.state === 'suspended') this.ctx.resume();
+                    return;
+                }
+                const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                if (!AudioCtx) return;
+                this.ctx = new AudioCtx();
+
+                const bufferSize = this.ctx.sampleRate * 2;
+                this.noiseBuffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+                const data = this.noiseBuffer.getChannelData(0);
+                for (let i = 0; i < bufferSize; i++) {
+                    data[i] = Math.random() * 2 - 1;
+                }
+            }
+
+            toggleMute() {
+                this.muted = !this.muted;
+                if (this.muted && this.thrustGain) {
+                    this.thrustGain.gain.setTargetAtTime(0, this.ctx.currentTime, 0.03);
+                }
+                return this.muted;
+            }
+
+            updateThrust(isThrusting) {
+                if (!this.ctx || !this.noiseBuffer) return;
+                if (this.muted || !isThrusting) {
+                    if (this.thrustGain) {
+                        this.thrustGain.gain.setTargetAtTime(0, this.ctx.currentTime, 0.04);
+                    }
+                    return;
+                }
+                if (!this.thrustSource) {
+                    this.thrustSource = this.ctx.createBufferSource();
+                    this.thrustSource.buffer = this.noiseBuffer;
+                    this.thrustSource.loop = true;
+
+                    const filter = this.ctx.createBiquadFilter();
+                    filter.type = 'bandpass';
+                    filter.frequency.value = 320;
+                    filter.Q.value = 1.2;
+
+                    this.thrustGain = this.ctx.createGain();
+                    this.thrustGain.gain.value = 0;
+
+                    this.thrustSource.connect(filter);
+                    filter.connect(this.thrustGain);
+                    this.thrustGain.connect(this.ctx.destination);
+                    this.thrustSource.start();
+                }
+                this.thrustGain.gain.setTargetAtTime(0.08, this.ctx.currentTime, 0.03);
+            }
+
+            playTorpedo() {
+                if (!this.ctx || this.muted) return;
+                const now = this.ctx.currentTime;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+
+                osc.type = 'triangle';
+                osc.frequency.setValueAtTime(980, now);
+                osc.frequency.exponentialRampToValueAtTime(140, now + 0.14);
+
+                gain.gain.setValueAtTime(0.14, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
+
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start(now);
+                osc.stop(now + 0.15);
+            }
+
+            playHyperspace() {
+                if (!this.ctx || this.muted) return;
+                const now = this.ctx.currentTime;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+
+                osc.type = 'sawtooth';
+                osc.frequency.setValueAtTime(180, now);
+                osc.frequency.exponentialRampToValueAtTime(1400, now + 0.18);
+                osc.frequency.exponentialRampToValueAtTime(220, now + 0.36);
+
+                gain.gain.setValueAtTime(0.1, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.38);
+
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start(now);
+                osc.stop(now + 0.4);
+            }
+
+            playExplosion() {
+                if (!this.ctx || this.muted || !this.noiseBuffer) return;
+                const now = this.ctx.currentTime;
+
+                const src = this.ctx.createBufferSource();
+                src.buffer = this.noiseBuffer;
+
+                const filter = this.ctx.createBiquadFilter();
+                filter.type = 'lowpass';
+                filter.frequency.setValueAtTime(900, now);
+                filter.frequency.exponentialRampToValueAtTime(65, now + 0.75);
+
+                const gain = this.ctx.createGain();
+                gain.gain.setValueAtTime(0.28, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.8);
+
+                src.connect(filter);
+                filter.connect(gain);
+                gain.connect(this.ctx.destination);
+                src.start(now);
+                src.stop(now + 0.85);
+
+                const osc = this.ctx.createOscillator();
+                const oscGain = this.ctx.createGain();
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(95, now);
+                osc.frequency.exponentialRampToValueAtTime(24, now + 0.6);
+                oscGain.gain.setValueAtTime(0.25, now);
+                oscGain.gain.exponentialRampToValueAtTime(0.001, now + 0.65);
+
+                osc.connect(oscGain);
+                oscGain.connect(this.ctx.destination);
+                osc.start(now);
+                osc.stop(now + 0.7);
+            }
+        }
+
+        // Physics constants
+        const CONFIG = {
+            GRAVITY_MU: 240000,         // Central star gravitational strength (G * M)
+            SUN_RADIUS: 22,             // Lethal core radius
+            STAR_DRAW_RADIUS: 34,       // Outer corona flicker radius
+            SHIP_RADIUS: 13,
+            SHIP_THRUST: 220,
+            SHIP_ROT_SPEED: 3.8,        // rad/s
+            SHIP_MAX_SPEED: 420,
+            MAX_FUEL: 100,
+            FUEL_BURN_RATE: 22,         // per second
+            MAX_TORPEDOES: 8,
+            TORP_SPEED: 310,
+            TORP_LIFE: 3.6,             // seconds
+            TORP_COOLDOWN: 0.28,
+            TORP_RECHARGE: 1.45,        // seconds per ammo refill
+            HYPER_COOLDOWN: 2.2,
+            HYPER_MALFUNCTION_CHANCE: 0.08 // 8% chance of unstable re-entry death
+        };
+
+        // Game state
+        const canvas = document.getElementById('spacewar-canvas');
+        const ctx = canvas.getContext('2d');
+        const audio = new RetroAudio();
+
+        let width = window.innerWidth;
+        let height = window.innerHeight;
+        let dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+        let gameState = 'TITLE'; // 'TITLE', 'PLAYING', 'PAUSED', 'ROUND_OVER'
+        let gameMode = '2P';     // '1P' or '2P'
+        let scores = { p1: 0, p2: 0 };
+
+        let stars = [];
+        let ships = [];
+        let torpedoes = [];
+        let particles = [];
+        let shockwaves = [];
+        let screenShake = 0;
+        let starAngle = 0;
+        let roundTimer = 0;
+        let lastTime = 0;
+
+        const keys = {};
+        const touchInput = { left: false, right: false, thrust: false, fire: false, hyper: false };
+
+        const elTitle = document.getElementById('title-overlay');
+        const elPause = document.getElementById('pause-overlay');
+        const elRound = document.getElementById('round-overlay');
+        const elMode1P = document.getElementById('mode-1p');
+        const elMode2P = document.getElementById('mode-2p');
+        const elModeBadge = document.getElementById('mode-badge');
+        const elP2Label = document.getElementById('p2-label');
+        const elP2Hint = document.getElementById('p2-hint');
+        const elTouchControls = document.getElementById('touch-controls');
+        const elBtnMute = document.getElementById('btn-mute');
+
+        // Canvas setup
+        function resizeCanvas() {
+            width = window.innerWidth;
+            height = window.innerHeight;
+            dpr = Math.min(window.devicePixelRatio || 1, 2);
+            canvas.width = Math.floor(width * dpr);
+            canvas.height = Math.floor(height * dpr);
+            canvas.style.width = `${width}px`;
+            canvas.style.height = `${height}px`;
+            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+            initStarfield();
+        }
+
+        function initStarfield() {
+            stars = [];
+            const count = Math.floor((width * height) / 7500);
+            for (let i = 0; i < count; i++) {
+                stars.push({
+                    x: Math.random() * width,
+                    y: Math.random() * height,
+                    size: Math.random() < 0.8 ? 1.2 : 2.1,
+                    alpha: 0.25 + Math.random() * 0.65,
+                    twinkleSpeed: 0.8 + Math.random() * 2.5,
+                    phase: Math.random() * Math.PI * 2
+                });
+            }
+        }
+
+        // Ships
+        function createShip(id, type, color, x, y, vx, vy, angle) {
+            return {
+                id,
+                type, // 'needle' or 'wedge'
+                color,
+                x, y,
+                vx, vy,
+                angle,
+                alive: true,
+                fuel: CONFIG.MAX_FUEL,
+                ammo: CONFIG.MAX_TORPEDOES,
+                torpCooldown: 0,
+                torpRechargeTimer: 0,
+                hyperCooldown: 0,
+                hyperFlash: 0,
+                thrusting: false,
+                trail: [],
+
+                aiTimer: 0,
+                aiDecision: 0
+            };
+        }
+
+        function resetRound() {
+            torpedoes = [];
+            particles = [];
+            shockwaves = [];
+            screenShake = 0;
+            roundTimer = 0;
+
+            const cx = width / 2;
+            const cy = height / 2;
+            const orbitDist = Math.min(width, height) * 0.32;
+            // Orbital speed: sqrt(mu / r).
+            const orbitSpeed = Math.sqrt(CONFIG.GRAVITY_MU / orbitDist);
+
+            ships = [
+
+                createShip(1, 'needle', '#00f3ff', cx - orbitDist, cy, 0, orbitSpeed * 0.88, Math.PI * 0.5),
+
+                createShip(2, 'wedge', '#ff9d00', cx + orbitDist, cy, 0, -orbitSpeed * 0.88, -Math.PI * 0.5)
+            ];
+
+            updateHUD();
+        }
+
+        // Particles
+        function spawnExplosion(x, y, color, count = 42, speedMult = 1) {
+            for (let i = 0; i < count; i++) {
+                const ang = Math.random() * Math.PI * 2;
+                const spd = (40 + Math.random() * 240) * speedMult;
+                particles.push({
+                    x, y,
+                    vx: Math.cos(ang) * spd,
+                    vy: Math.sin(ang) * spd,
+                    life: 0.45 + Math.random() * 0.75,
+                    maxLife: 1.2,
+                    color: i % 4 === 0 ? '#ffffff' : color,
+                    size: 1.5 + Math.random() * 2.5
+                });
+            }
+            shockwaves.push({
+                x, y,
+                radius: 8,
+                maxRadius: 90 * speedMult,
+                life: 0.5,
+                maxLife: 0.5,
+                color
+            });
+            screenShake = Math.min(18, 12 * speedMult);
+        }
+
+        function spawnThrustParticle(ship) {
+            const backX = ship.x - Math.cos(ship.angle) * 14;
+            const backY = ship.y - Math.sin(ship.angle) * 14;
+            const spread = (Math.random() - 0.5) * 0.45;
+            const spd = 110 + Math.random() * 90;
+            particles.push({
+                x: backX,
+                y: backY,
+                vx: ship.vx - Math.cos(ship.angle + spread) * spd,
+                vy: ship.vy - Math.sin(ship.angle + spread) * spd,
+                life: 0.16 + Math.random() * 0.14,
+                maxLife: 0.3,
+                color: Math.random() < 0.35 ? '#ffffff' : ship.color,
+                size: 1.8
+            });
+        }
+
+        // Weapons and hyperspace
+        // No unlimited torpedoes. That would be too easy.
+        function fireTorpedo(ship) {
+            if (!ship.alive || ship.ammo <= 0 || ship.torpCooldown > 0) return;
+
+            const noseX = ship.x + Math.cos(ship.angle) * 18;
+            const noseY = ship.y + Math.sin(ship.angle) * 18;
+
+            torpedoes.push({
+                owner: ship.id,
+                color: ship.color,
+                x: noseX,
+                y: noseY,
+                vx: ship.vx + Math.cos(ship.angle) * CONFIG.TORP_SPEED,
+                vy: ship.vy + Math.sin(ship.angle) * CONFIG.TORP_SPEED,
+                life: CONFIG.TORP_LIFE
+            });
+
+            ship.ammo--;
+            ship.torpCooldown = CONFIG.TORP_COOLDOWN;
+            audio.playTorpedo();
+        }
+
+        // Hyperspace: when your other decisions haven't worked out.
+        function triggerHyperspace(ship) {
+            if (!ship.alive || ship.hyperCooldown > 0) return;
+            audio.playHyperspace();
+
+            spawnExplosion(ship.x, ship.y, ship.color, 18, 0.55);
+
+            // Choose a destination outside the star.
+            const cx = width / 2;
+            const cy = height / 2;
+            let nx, ny, dist;
+            let tries = 0;
+            do {
+                nx = 60 + Math.random() * (width - 120);
+                ny = 80 + Math.random() * (height - 160);
+                dist = Math.hypot(nx - cx, ny - cy);
+                tries++;
+            } while (dist < 110 && tries < 20);
+
+            ship.x = nx;
+            ship.y = ny;
+            ship.vx *= 0.25;
+            ship.vy *= 0.25;
+            ship.hyperCooldown = CONFIG.HYPER_COOLDOWN;
+            ship.hyperFlash = 0.45;
+            ship.trail = [];
+
+            if (Math.random() < CONFIG.HYPER_MALFUNCTION_CHANCE) {
+                destroyShip(ship, 'HYPERSPACE MALFUNCTION!');
+                return;
+            }
+
+            spawnExplosion(ship.x, ship.y, '#ffffff', 16, 0.45);
+        }
+
+        function destroyShip(ship, reason) {
+            if (!ship.alive) return;
+            ship.alive = false;
+            audio.playExplosion();
+            spawnExplosion(ship.x, ship.y, ship.color, 52, 1.25);
+
+            // Delay the result until the explosion is visible.
+            if (gameState === 'PLAYING') {
+                setTimeout(() => {
+                    if (gameState !== 'PLAYING') return;
+                    finishRound(reason);
+                }, 900);
+            }
+        }
+
+        function finishRound(lastReason) {
+            if (gameState !== 'PLAYING') return;
+            gameState = 'ROUND_OVER';
+            audio.updateThrust(false);
+
+            const p1 = ships[0];
+            const p2 = ships[1];
+            const elWinner = document.getElementById('round-winner-text');
+            const elReason = document.getElementById('round-reason-text');
+
+            if (p1.alive && !p2.alive) {
+                scores.p1++;
+                elWinner.textContent = 'P1 // NEEDLE WINS!';
+                elWinner.className = 'font-orbitron font-black text-2xl sm:text-4xl tracking-wider mb-2 glow-cyan';
+                elReason.textContent = lastReason || 'Rival Wedge destroyed.';
+            } else if (p2.alive && !p1.alive) {
+                scores.p2++;
+                const name = gameMode === '1P' ? 'AI // WEDGE WINS!' : 'P2 // WEDGE WINS!';
+                elWinner.textContent = name;
+                elWinner.className = 'font-orbitron font-black text-2xl sm:text-4xl tracking-wider mb-2 glow-amber';
+                elReason.textContent = lastReason || 'Needle vaporized.';
+            } else {
+                elWinner.textContent = 'MUTUAL DESTRUCTION';
+                elWinner.className = 'font-orbitron font-black text-2xl sm:text-4xl tracking-wider mb-2 glow-white';
+                elReason.textContent = 'Both ships lost to the void.';
+            }
+
+            // Keep the actual cause of defeat, then add a little commentary.
+            const remarks = lastReason && lastReason.includes('STAR')
+                ? ['Gravity remains undefeated.', 'Newton sends his regards.']
+                : lastReason && lastReason.includes('HYPERSPACE')
+                    ? ['Hyperspace is not a substitute for good judgment.', 'Your ship has encountered an unrecoverable error.']
+                    : ['Space is big. Somehow, you still hit something.', 'Piloting skills may require further development.', 'Well, that did not go according to plan.'];
+            elReason.textContent += ' ' + remarks[Math.floor(Math.random() * remarks.length)];
+
+            updateHUD();
+            elRound.classList.remove('hidden');
+        }
+
+        // Input
+        function getPlayerControls(ship, dt) {
+            let left = false, right = false, thrust = false, fire = false, hyper = false;
+
+            if (ship.id === 1) {
+                left = keys['KeyA'] || touchInput.left || (gameMode === '1P' && keys['ArrowLeft']);
+                right = keys['KeyD'] || touchInput.right || (gameMode === '1P' && keys['ArrowRight']);
+                thrust = keys['KeyW'] || touchInput.thrust || (gameMode === '1P' && keys['ArrowUp']);
+                fire = keys['Space'] || keys['KeyF'] || touchInput.fire;
+                hyper = keys['ShiftLeft'] || keys['ShiftRight'] || keys['KeyS'] || touchInput.hyper || (gameMode === '1P' && keys['ArrowDown']);
+            } else if (ship.id === 2 && gameMode === '2P') {
+                left = keys['ArrowLeft'];
+                right = keys['ArrowRight'];
+                thrust = keys['ArrowUp'];
+                fire = keys['Enter'] || keys['Slash'];
+                hyper = keys['ArrowDown'];
+            } else if (ship.id === 2 && gameMode === '1P') {
+                return computeAIControls(ship, ships[0], dt);
+            }
+
+            return { left, right, thrust, fire, hyper };
+        }
+
+        // Computer opponent
+        function computeAIControls(ai, target, dt) {
+            const cx = width / 2;
+            const cy = height / 2;
+            let left = false, right = false, thrust = false, fire = false, hyper = false;
+
+            if (!ai.alive) return { left, right, thrust, fire, hyper };
+
+            const dxSun = cx - ai.x;
+            const dySun = cy - ai.y;
+            const distSun = Math.hypot(dxSun, dySun);
+            const angleToSun = Math.atan2(dySun, dxSun);
+
+            // Keep the angle difference between -PI and PI.
+            const angleDiff = (a, b) => {
+                let d = a - b;
+                while (d > Math.PI) d -= Math.PI * 2;
+                while (d < -Math.PI) d += Math.PI * 2;
+                return d;
+            };
+
+            if (distSun < 62 && ai.hyperCooldown <= 0) {
+                hyper = true;
+            }
+
+            if (distSun < Math.min(width, height) * 0.24) {
+                const escapeAngle = angleToSun + Math.PI * 0.72; // peel outward into orbit
+                const diff = angleDiff(escapeAngle, ai.angle);
+                if (diff > 0.15) right = true;
+                else if (diff < -0.15) left = true;
+                if (Math.abs(diff) < 0.7 && ai.fuel > 5) thrust = true;
+            } else if (target.alive) {
+
+                const distTarget = Math.hypot(target.x - ai.x, target.y - ai.y);
+                const flightTime = Math.min(1.6, distTarget / CONFIG.TORP_SPEED);
+                const predX = target.x + target.vx * flightTime * 0.75;
+                const predY = target.y + target.vy * flightTime * 0.75;
+
+                const aimAngle = Math.atan2(predY - ai.y, predX - ai.x);
+                const diff = angleDiff(aimAngle, ai.angle);
+
+                if (diff > 0.12) right = true;
+                else if (diff < -0.12) left = true;
+
+                if (Math.abs(diff) < 0.26 && distTarget < Math.min(width, height) * 0.78 && ai.ammo > 0) {
+                    ai.aiTimer -= dt;
+                    if (ai.aiTimer <= 0) {
+                        fire = true;
+                        ai.aiTimer = 0.42 + Math.random() * 0.45;
+                    }
+                }
+
+                const speed = Math.hypot(ai.vx, ai.vy);
+                if (speed < 115 && ai.fuel > 18 && distSun > 130 && Math.random() < 0.08) {
+                    thrust = true;
+                }
+            }
+
+            return { left, right, thrust, fire, hyper };
+        }
+
+        // Physics
+        // Gravity. It's not just a suggestion.
+        function applyGravity(entity, dt) {
+            const cx = width / 2;
+            const cy = height / 2;
+            const dx = cx - entity.x;
+            const dy = cy - entity.y;
+            const distSq = Math.max(dx * dx + dy * dy, 900); // clamp singularity
+            const dist = Math.sqrt(distSq);
+            const force = CONFIG.GRAVITY_MU / distSq;
+
+            entity.vx += (dx / dist) * force * dt;
+            entity.vy += (dy / dist) * force * dt;
+
+            return dist;
+        }
+
+        function wrapScreen(entity) {
+            const pad = 12;
+            if (entity.x < -pad) entity.x = width + pad;
+            else if (entity.x > width + pad) entity.x = -pad;
+            if (entity.y < -pad) entity.y = height + pad;
+            else if (entity.y > height + pad) entity.y = -pad;
+        }
+
+        function update(dt) {
+            starAngle += dt * 0.85;
+            if (screenShake > 0) screenShake = Math.max(0, screenShake - dt * 28);
+
+            if (gameState !== 'PLAYING') {
+                updateParticles(dt);
+                return;
+            }
+
+            roundTimer += dt;
+            let anyThrust = false;
+
+            for (const ship of ships) {
+                if (!ship.alive) continue;
+
+                if (ship.torpCooldown > 0) ship.torpCooldown -= dt;
+                if (ship.hyperCooldown > 0) ship.hyperCooldown -= dt;
+                if (ship.hyperFlash > 0) ship.hyperFlash -= dt;
+
+                if (ship.ammo < CONFIG.MAX_TORPEDOES) {
+                    ship.torpRechargeTimer += dt;
+                    if (ship.torpRechargeTimer >= CONFIG.TORP_RECHARGE) {
+                        ship.torpRechargeTimer = 0;
+                        ship.ammo++;
+                    }
+                } else {
+                    ship.torpRechargeTimer = 0;
+                }
+
+                const ctrl = getPlayerControls(ship, dt);
+
+                if (ctrl.left) ship.angle -= CONFIG.SHIP_ROT_SPEED * dt;
+                if (ctrl.right) ship.angle += CONFIG.SHIP_ROT_SPEED * dt;
+
+                if (ctrl.thrust && ship.fuel > 0) {
+                    ship.thrusting = true;
+                    anyThrust = true;
+                    ship.vx += Math.cos(ship.angle) * CONFIG.SHIP_THRUST * dt;
+                    ship.vy += Math.sin(ship.angle) * CONFIG.SHIP_THRUST * dt;
+                    ship.fuel = Math.max(0, ship.fuel - CONFIG.FUEL_BURN_RATE * dt);
+                    if (Math.random() < 0.75) spawnThrustParticle(ship);
+                } else {
+                    ship.thrusting = false;
+                }
+
+                if (ctrl.fire) fireTorpedo(ship);
+                if (ctrl.hyper) triggerHyperspace(ship);
+
+                const distSun = applyGravity(ship, dt);
+
+                const spd = Math.hypot(ship.vx, ship.vy);
+                if (spd > CONFIG.SHIP_MAX_SPEED) {
+                    ship.vx = (ship.vx / spd) * CONFIG.SHIP_MAX_SPEED;
+                    ship.vy = (ship.vy / spd) * CONFIG.SHIP_MAX_SPEED;
+                }
+
+                ship.x += ship.vx * dt;
+                ship.y += ship.vy * dt;
+
+                ship.trail.push({ x: ship.x, y: ship.y });
+                if (ship.trail.length > 10) ship.trail.shift();
+
+                // Clear the trail when wrapping to avoid a line across the screen.
+                const oldX = ship.x, oldY = ship.y;
+                wrapScreen(ship);
+                if (ship.x !== oldX || ship.y !== oldY) ship.trail = [];
+
+                // If you fly into the sun, that's on you.
+                if (distSun < CONFIG.SUN_RADIUS + 4) {
+                    destroyShip(ship, `P${ship.id} SWALLOWED BY THE STAR!`);
+                }
+            }
+
+            audio.updateThrust(anyThrust);
+
+            if (ships[0].alive && ships[1].alive) {
+                const d = Math.hypot(ships[0].x - ships[1].x, ships[0].y - ships[1].y);
+                if (d < CONFIG.SHIP_RADIUS * 2) {
+                    destroyShip(ships[0], 'MID-AIR COLLISION!');
+                    destroyShip(ships[1], 'MID-AIR COLLISION!');
+                }
+            }
+
+            for (let i = torpedoes.length - 1; i >= 0; i--) {
+                const t = torpedoes[i];
+                t.life -= dt;
+                if (t.life <= 0) {
+                    torpedoes.splice(i, 1);
+                    continue;
+                }
+
+                const distSun = applyGravity(t, dt);
+                if (distSun < CONFIG.SUN_RADIUS) {
+                    spawnExplosion(t.x, t.y, '#ffffff', 6, 0.3);
+                    torpedoes.splice(i, 1);
+                    continue;
+                }
+
+                t.x += t.vx * dt;
+                t.y += t.vy * dt;
+                wrapScreen(t);
+
+                let hit = false;
+                for (const ship of ships) {
+                    if (!ship.alive) continue;
+                    // Give torpedoes time to clear the firing ship.
+                    if (ship.id === t.owner && t.life > CONFIG.TORP_LIFE - 0.16) continue;
+                    const d = Math.hypot(ship.x - t.x, ship.y - t.y);
+                    if (d < CONFIG.SHIP_RADIUS + 3) {
+                        const msg = ship.id === 1 ? 'P1 HIT BY TORPEDO!' : (gameMode === '1P' ? 'AI DESTROYED!' : 'P2 HIT BY TORPEDO!');
+                        destroyShip(ship, msg);
+                        torpedoes.splice(i, 1);
+                        hit = true;
+                        break;
+                    }
+                }
+                if (hit) continue;
+            }
+
+            updateParticles(dt);
+            updateHUD();
+        }
+
+        function updateParticles(dt) {
+            for (let i = particles.length - 1; i >= 0; i--) {
+                const p = particles[i];
+                p.life -= dt;
+                if (p.life <= 0) {
+                    particles.splice(i, 1);
+                    continue;
+                }
+                p.x += p.vx * dt;
+                p.y += p.vy * dt;
+                p.vx *= 0.985;
+                p.vy *= 0.985;
+            }
+
+            for (let i = shockwaves.length - 1; i >= 0; i--) {
+                const s = shockwaves[i];
+                s.life -= dt;
+                if (s.life <= 0) {
+                    shockwaves.splice(i, 1);
+                    continue;
+                }
+                const progress = 1 - (s.life / s.maxLife);
+                s.radius = 8 + progress * s.maxRadius;
+            }
+        }
+
+        // Rendering
+        function render() {
+            ctx.save();
+
+            if (screenShake > 0) {
+                const sx = (Math.random() - 0.5) * screenShake;
+                const sy = (Math.random() - 0.5) * screenShake;
+                ctx.translate(sx, sy);
+            }
+
+            ctx.fillStyle = '#03060c';
+            ctx.fillRect(-20, -20, width + 40, height + 40);
+
+            const nowSec = performance.now() / 1000;
+            for (const s of stars) {
+                const twinkle = 0.72 + 0.28 * Math.sin(nowSec * s.twinkleSpeed + s.phase);
+                ctx.fillStyle = `rgba(210, 235, 255, ${s.alpha * twinkle})`;
+                ctx.fillRect(s.x, s.y, s.size, s.size);
+            }
+
+            const cx = width / 2;
+            const cy = height / 2;
+            ctx.strokeStyle = 'rgba(0, 243, 255, 0.045)';
+            ctx.lineWidth = 1;
+            [95, 185, 285].forEach(r => {
+                ctx.beginPath();
+                ctx.arc(cx, cy, r, 0, Math.PI * 2);
+                ctx.stroke();
+            });
+
+            drawSun(cx, cy);
+
+            for (const s of shockwaves) {
+                const alpha = s.life / s.maxLife;
+                ctx.save();
+                ctx.strokeStyle = s.color;
+                ctx.globalAlpha = alpha * 0.8;
+                ctx.lineWidth = 2;
+                ctx.shadowColor = s.color;
+                ctx.shadowBlur = 14;
+                ctx.beginPath();
+                ctx.arc(s.x, s.y, s.radius, 0, Math.PI * 2);
+                ctx.stroke();
+                ctx.restore();
+            }
+
+            // Particles
+            for (const p of particles) {
+                const alpha = Math.max(0, p.life / p.maxLife);
+                ctx.save();
+                ctx.globalAlpha = alpha;
+                ctx.fillStyle = p.color;
+                ctx.shadowColor = p.color;
+                ctx.shadowBlur = 8;
+                ctx.fillRect(p.x - p.size / 2, p.y - p.size / 2, p.size, p.size);
+                ctx.restore();
+            }
+
+            // Ships
+            for (const ship of ships) {
+                if (ship.alive) drawShip(ship);
+            }
+
+            for (const t of torpedoes) {
+                ctx.save();
+                ctx.fillStyle = '#ffffff';
+                ctx.shadowColor = t.color;
+                ctx.shadowBlur = 14;
+                ctx.beginPath();
+                ctx.arc(t.x, t.y, 2.8, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.strokeStyle = t.color;
+                ctx.lineWidth = 1.5;
+                ctx.beginPath();
+                ctx.moveTo(t.x, t.y);
+                ctx.lineTo(t.x - t.vx * 0.032, t.y - t.vy * 0.032);
+                ctx.stroke();
+                ctx.restore();
+            }
+
+            ctx.restore();
+        }
+
+        function drawSun(cx, cy) {
+            ctx.save();
+            ctx.translate(cx, cy);
+
+            const grad = ctx.createRadialGradient(0, 0, 4, 0, 0, 72);
+            grad.addColorStop(0, 'rgba(255, 255, 255, 0.95)');
+            grad.addColorStop(0.22, 'rgba(180, 235, 255, 0.45)');
+            grad.addColorStop(0.55, 'rgba(0, 180, 255, 0.12)');
+            grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+            ctx.fillStyle = grad;
+            ctx.beginPath();
+            ctx.arc(0, 0, 72, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.rotate(starAngle);
+            ctx.strokeStyle = '#ffffff';
+            ctx.shadowColor = '#00f3ff';
+            ctx.shadowBlur = 16;
+            ctx.lineWidth = 1.8;
+
+            const rays = 8;
+            for (let i = 0; i < rays; i++) {
+                const a = (i / rays) * Math.PI * 2;
+                const len = i % 2 === 0 ? 32 + Math.sin(starAngle * 7 + i) * 6 : 20 + Math.cos(starAngle * 5 + i) * 4;
+                ctx.beginPath();
+                ctx.moveTo(Math.cos(a) * 6, Math.sin(a) * 6);
+                ctx.lineTo(Math.cos(a) * len, Math.sin(a) * len);
+                ctx.stroke();
+            }
+
+            ctx.fillStyle = '#ffffff';
+            ctx.beginPath();
+            ctx.arc(0, 0, 8, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.restore();
+        }
+
+        function drawShip(ship) {
+
+            if (ship.trail.length > 1) {
+                ctx.save();
+                ctx.strokeStyle = ship.color;
+                ctx.lineWidth = 1.2;
+                ctx.globalAlpha = 0.25;
+                ctx.beginPath();
+                ctx.moveTo(ship.trail[0].x, ship.trail[0].y);
+                for (let i = 1; i < ship.trail.length; i++) {
+                    ctx.lineTo(ship.trail[i].x, ship.trail[i].y);
+                }
+                ctx.stroke();
+                ctx.restore();
+            }
+
+            ctx.save();
+            ctx.translate(ship.x, ship.y);
+            ctx.rotate(ship.angle);
+
+            const flicker = ship.hyperFlash > 0 && Math.floor(ship.hyperFlash * 30) % 2 === 0;
+            ctx.strokeStyle = flicker ? '#ffffff' : ship.color;
+            ctx.shadowColor = ship.color;
+            ctx.shadowBlur = flicker ? 24 : 14;
+            ctx.lineWidth = 2;
+            ctx.lineJoin = 'round';
+
+            ctx.beginPath();
+            if (ship.type === 'needle') {
+
+                ctx.moveTo(18, 0);
+                ctx.lineTo(-10, -6);
+                ctx.lineTo(-14, -9);
+                ctx.lineTo(-10, 0);
+                ctx.lineTo(-14, 9);
+                ctx.lineTo(-10, 6);
+                ctx.closePath();
+            } else {
+
+                ctx.moveTo(16, 0);
+                ctx.lineTo(-8, -12);
+                ctx.lineTo(-13, -7);
+                ctx.lineTo(-7, 0);
+                ctx.lineTo(-13, 7);
+                ctx.lineTo(-8, 12);
+                ctx.closePath();
+            }
+            ctx.stroke();
+
+            ctx.fillStyle = ship.color;
+            ctx.globalAlpha = 0.14;
+            ctx.fill();
+            ctx.globalAlpha = 1;
+
+            if (ship.thrusting) {
+                const flameLen = 10 + Math.random() * 14;
+                ctx.strokeStyle = '#ffffff';
+                ctx.shadowColor = ship.color;
+                ctx.shadowBlur = 16;
+                ctx.lineWidth = 2;
+                ctx.beginPath();
+                ctx.moveTo(-10, -4);
+                ctx.lineTo(-10 - flameLen, 0);
+                ctx.lineTo(-10, 4);
+                ctx.stroke();
+            }
+
+            ctx.restore();
+        }
+
+        // HUD
+        function updateHUD() {
+            document.getElementById('p1-score').textContent = scores.p1;
+            document.getElementById('p2-score').textContent = scores.p2;
+
+            if (ships.length < 2) return;
+            const p1 = ships[0], p2 = ships[1];
+
+            document.getElementById('p1-fuel-bar').style.width = `${(p1.fuel / CONFIG.MAX_FUEL) * 100}%`;
+            document.getElementById('p2-fuel-bar').style.width = `${(p2.fuel / CONFIG.MAX_FUEL) * 100}%`;
+
+            const renderAmmo = (elId, ammo, colorClass) => {
+                const el = document.getElementById(elId);
+                let html = '';
+                for (let i = 0; i < CONFIG.MAX_TORPEDOES; i++) {
+                    html += `<span class="w-1.5 h-2.5 sm:w-2 sm:h-3 rounded-[1px] ${i < ammo ? colorClass : 'bg-white/10'}"></span>`;
+                }
+                el.innerHTML = html;
+            };
+
+            renderAmmo('p1-ammo', p1.ammo, 'bg-cyan-400 shadow-[0_0_6px_#00f3ff]');
+            renderAmmo('p2-ammo', p2.ammo, 'bg-amber-400 shadow-[0_0_6px_#ff9d00]');
+        }
+
+        // Game loop
+        function gameLoop(timestamp) {
+            if (!lastTime) lastTime = timestamp;
+            // Limit elapsed time after switching tabs.
+            const dt = Math.min((timestamp - lastTime) / 1000, 0.05);
+            lastTime = timestamp;
+
+            update(dt);
+            render();
+
+            requestAnimationFrame(gameLoop);
+        }
+
+        // Menu and controls
+        function setMode(mode) {
+            gameMode = mode;
+            elMode1P.classList.toggle('active-mode', mode === '1P');
+            elMode2P.classList.toggle('active-mode', mode === '2P');
+            if (mode === '1P') {
+                elModeBadge.textContent = '1P VS AI';
+                elP2Label.textContent = 'AI // WEDGE';
+                elP2Hint.innerHTML = '<span class="text-amber-400 font-bold">1P MODE:</span> Arrow Keys also control P1';
+            } else {
+                elModeBadge.textContent = '2P LOCAL';
+                elP2Label.textContent = 'P2 // WEDGE';
+                elP2Hint.innerHTML = '<span class="text-amber-400 font-bold">P2:</span> [←/→] Rotate &bull; [↑] Thrust &bull; [Enter /] Fire &bull; [↓] Hyper';
+            }
+        }
+
+        function startGame() {
+            audio.init();
+            elTitle.classList.add('hidden');
+            elPause.classList.add('hidden');
+            elRound.classList.add('hidden');
+            elTouchControls.classList.remove('hidden');
+            gameState = 'PLAYING';
+            resetRound();
+        }
+
+        function togglePause() {
+            if (gameState === 'PLAYING') {
+                gameState = 'PAUSED';
+                audio.updateThrust(false);
+                elPause.classList.remove('hidden');
+            } else if (gameState === 'PAUSED') {
+                gameState = 'PLAYING';
+                elPause.classList.add('hidden');
+            }
+        }
+
+        elMode1P.addEventListener('click', () => setMode('1P'));
+        elMode2P.addEventListener('click', () => setMode('2P'));
+        document.getElementById('btn-start').addEventListener('click', startGame);
+        document.getElementById('btn-pause').addEventListener('click', togglePause);
+        document.getElementById('btn-resume').addEventListener('click', togglePause);
+        document.getElementById('btn-restart-pause').addEventListener('click', () => {
+            elPause.classList.add('hidden');
+            gameState = 'PLAYING';
+            resetRound();
+        });
+        document.getElementById('btn-menu').addEventListener('click', () => {
+            gameState = 'TITLE';
+            audio.updateThrust(false);
+            elPause.classList.add('hidden');
+            elRound.classList.add('hidden');
+            elTouchControls.classList.add('hidden');
+            elTitle.classList.remove('hidden');
+            resetRound();
+        });
+        document.getElementById('btn-next-round').addEventListener('click', () => {
+            elRound.classList.add('hidden');
+            gameState = 'PLAYING';
+            resetRound();
+        });
+        document.getElementById('btn-reset-scores').addEventListener('click', () => {
+            scores = { p1: 0, p2: 0 };
+            elRound.classList.add('hidden');
+            gameState = 'PLAYING';
+            resetRound();
+        });
+        elBtnMute.addEventListener('click', () => {
+            audio.init();
+            const isMuted = audio.toggleMute();
+            elBtnMute.textContent = isMuted ? 'SFX: OFF' : 'SFX: ON';
+        });
+
+        window.addEventListener('keydown', (e) => {
+            if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) {
+                e.preventDefault();
+            }
+            keys[e.code] = true;
+
+            if (e.code === 'KeyP') togglePause();
+            if (e.code === 'KeyM') {
+                audio.init();
+                elBtnMute.textContent = audio.toggleMute() ? 'SFX: OFF' : 'SFX: ON';
+            }
+            if (gameState === 'ROUND_OVER' && (e.code === 'Space' || e.code === 'Enter')) {
+                elRound.classList.add('hidden');
+                gameState = 'PLAYING';
+                resetRound();
+            }
+        }, { passive: false });
+
+        window.addEventListener('keyup', (e) => {
+            keys[e.code] = false;
+        });
+
+        document.querySelectorAll('[data-touch]').forEach(btn => {
+            const action = btn.getAttribute('data-touch');
+            const setActive = (val) => {
+                audio.init();
+                touchInput[action] = val;
+            };
+            btn.addEventListener('touchstart', (e) => { e.preventDefault(); setActive(true); }, { passive: false });
+            btn.addEventListener('touchend', (e) => { e.preventDefault(); setActive(false); }, { passive: false });
+            btn.addEventListener('touchcancel', () => setActive(false));
+            btn.addEventListener('mousedown', () => setActive(true));
+            btn.addEventListener('mouseup', () => setActive(false));
+            btn.addEventListener('mouseleave', () => setActive(false));
+        });
+
+        window.addEventListener('resize', resizeCanvas);
+
+        window.onload = function () {
+            resizeCanvas();
+            setMode(gameMode);
+            resetRound();
+            requestAnimationFrame(gameLoop);
+        };
+    </script>
+</body>
+</html>
